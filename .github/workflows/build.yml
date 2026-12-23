@@ -13,13 +13,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: WillBrennan/yaqti@v1
         with:
           version: '6.8.3'
           host: 'linux'
-          arch: 'gcc_64'
-          cache: true
-          aqtversion: '==3.3.0'
+          target: 'desktop'
 
       - name: Install build deps
         run: sudo apt-get update && sudo apt-get install -y ninja-build patchelf file
@@ -75,13 +73,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: WillBrennan/yaqti@v1
         with:
-          version: '6.8.4'
+          version: '6.8.3'
           host: 'windows'
+          target: 'desktop'
           arch: 'win64_msvc2022_64'
-          cache: true
-          aqtversion: '==3.3.0'
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -104,13 +101,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: WillBrennan/yaqti@v1
         with:
           version: '6.8.4'
           host: 'mac'
-          arch: 'clang_64'
-          cache: true
-          aqtversion: '==3.3.0'
+          target: 'desktop'
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
