@@ -267,7 +267,7 @@ static void paintAll(HWND hwnd) {
 
     // тост
     if (g_toastVisible) {
-        RECT t = { rc.right / 2 - 60, 6, rc.right / 2 + 60, 30 };
+        RECT t = { rc.right / 2 - 60, rc.bottom - 36, rc.right / 2 + 60, rc.bottom - 12 };
         HBRUSH tb = CreateSolidBrush(RGB(46, 125, 50));
         FillRect(hdc, &t, tb);
         DeleteObject(tb);
