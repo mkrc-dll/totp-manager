@@ -8,6 +8,7 @@ on:
 
 jobs:
   build-linux:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -107,15 +108,26 @@ jobs:
           path: TOTP_Manager-windows-x86_64.exe
 
   release:
-    needs: [build-linux, build-win32]
+    needs: [build-win32]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download all artifacts
+      - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: windows-exe
+          path: artifacts/windows-exe
+
+      - name: Download Linux AppImage from v1.0.1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p artifacts/linux-AppImage
+          gh release download v1.0.1 --pattern "TOTP_Manager-linux-x86_64.AppImage" --dir artifacts/linux-AppImage ||           gh release download v1.0.1 --pattern "TOTP_Manager-x86_64.AppImage" --dir artifacts/linux-AppImage
+          if [ -f artifacts/linux-AppImage/TOTP_Manager-x86_64.AppImage ]; then
+            mv artifacts/linux-AppImage/TOTP_Manager-x86_64.AppImage artifacts/linux-AppImage/TOTP_Manager-linux-x86_64.AppImage
+          fi
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
