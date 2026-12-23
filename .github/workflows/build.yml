@@ -27,7 +27,10 @@ jobs:
           echo "${{ github.workspace }}/Qt/6.8.3/gcc_64/bin" >> $GITHUB_PATH
 
       - name: Install build deps
-        run: sudo apt-get update && sudo apt-get install -y ninja-build patchelf file
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build patchelf file \
+            libgl1-mesa-dev libopengl-dev libegl1-mesa-dev
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
