@@ -12,24 +12,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Python
-        uses: actions/setup-python@v5
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
         with:
-          python-version: '3.11'
-
-      - name: Install aqtinstall 3.3.0 and Qt 6.8.3
-        run: |
-          pip install "aqtinstall==3.3.0"
-          aqt install-qt linux desktop 6.8.3 linux_gcc_64 \
-            --outputdir ${{ github.workspace }}/Qt
-          echo "QT_ROOT_DIR=${{ github.workspace }}/Qt/6.8.3/gcc_64" >> $GITHUB_ENV
-          echo "${{ github.workspace }}/Qt/6.8.3/gcc_64/bin" >> $GITHUB_PATH
+          version: '6.8.*'
+          host: 'linux'
+          arch: 'gcc_64'
+          cache: true
 
       - name: Install build deps
         run: sudo apt-get update && sudo apt-get install -y ninja-build patchelf file
 
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 
       - name: Build
         run: cmake --build build -j$(nproc)
@@ -78,20 +73,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Python
-        uses: actions/setup-python@v5
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
         with:
-          python-version: '3.11'
-
-      - name: Install aqtinstall 3.3.0 and Qt 6.8.3
-        run: |
-          pip install "aqtinstall==3.3.0"
-          aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir ${{ github.workspace }}\Qt
-          echo "QT_ROOT_DIR=${{ github.workspace }}\Qt\6.8.3\msvc2022_64" >> $env:GITHUB_ENV
-          echo "${{ github.workspace }}\Qt\6.8.3\msvc2022_64\bin" >> $env:GITHUB_PATH
+          version: '6.8.*'
+          host: 'windows'
+          arch: 'win64_msvc2022_64'
+          cache: true
 
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build --config Release
@@ -110,20 +101,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Python
-        uses: actions/setup-python@v5
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
         with:
-          python-version: '3.11'
-
-      - name: Install aqtinstall 3.3.0 and Qt 6.8.3
-        run: |
-          pip install "aqtinstall==3.3.0"
-          aqt install-qt mac desktop 6.8.3 clang_64 --outputdir ${{ github.workspace }}/Qt
-          echo "QT_ROOT_DIR=${{ github.workspace }}/Qt/6.8.3/macos" >> $GITHUB_ENV
-          echo "${{ github.workspace }}/Qt/6.8.3/macos/bin" >> $GITHUB_PATH
+          version: '6.8.*'
+          host: 'mac'
+          arch: 'clang_64'
+          cache: true
 
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build --config Release
