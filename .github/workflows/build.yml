@@ -28,7 +28,7 @@ jobs:
 
       - name: Install build deps
         run: |
-          sudo apt-get update
+          sudo apt-get update -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10
           sudo apt-get install -y ninja-build patchelf file \
             libgl1-mesa-dev libopengl-dev libegl1-mesa-dev \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
