@@ -1,6 +1,6 @@
 # TOTP Manager
 
-Минималистичный менеджер TOTP-ключей (2FA)
+Минималистичный менеджер TOTP-ключей (2FA) с тёмным интерфейсом.
 
 ## Возможности
 
@@ -10,19 +10,19 @@
 - Полоска оставшегося времени (30 секунд)
 - Клик по карточке копирует текущий код в буфер и показывает уведомление «Скопировано»
 - Кнопка удаления на каждой карточке
+- Тёмная тема
 
 ## Платформы
 
-- **Linux** — `TOTP_Manager-x86_64.AppImage`
-- **Windows** — `totp-manager.exe` + DLL
-- **macOS** — `totp-manager-macos.dmg`
+- **Linux** — `TOTP_Manager-x86_64.AppImage` (Qt 6)
+- **Windows** — `totp-manager.exe` (один файл, WinAPI, без DLL)
 
 ## Хранение ключей
 
-Linux: `~/.config/totp-manager/keys.json`  
-Windows: `%APPDATA%\totp-manager\keys.json`
+- Linux: `~/.config/totp-manager/keys.json`
+- Windows: `%APPDATA%\totp-manager\keys.txt`
 
-Ключи хранятся в открытом виде (JSON). Это сознательный компромисс ради стабильной работы AppImage без зависимостей от Secret Service / D-Bus.
+Ключи хранятся в открытом виде. Это сознательный компромисс ради простоты и стабильной работы без внешних зависимостей.
 
 ## Лицензия
 

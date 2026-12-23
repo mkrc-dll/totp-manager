@@ -3,5 +3,9 @@ AppDir/
 *.AppImage
 *.exe
 *.dll
+*.zip
 *.dmg
 linuxdeploy*
+.vscode/
+CMakeCache.txt
+CMakeFiles/

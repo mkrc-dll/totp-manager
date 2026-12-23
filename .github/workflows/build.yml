@@ -1,4 +1,4 @@
-name: Build All Platforms
+name: Build Releases
 
 on:
   push:
@@ -7,6 +7,81 @@ on:
   workflow_dispatch:
 
 jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Qt via Aliyun mirror
+        run: |
+          pip install "aqtinstall==3.3.0"
+          aqt install-qt linux desktop 6.8.3 linux_gcc_64 \
+            -O ${{ github.workspace }}/Qt \
+            -b https://mirrors.aliyun.com/qt/
+          echo "QT_ROOT_DIR=${{ github.workspace }}/Qt/6.8.3/gcc_64" >> $GITHUB_ENV
+          echo "${{ github.workspace }}/Qt/6.8.3/gcc_64/bin" >> $GITHUB_PATH
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10
+          sudo apt-get install -y ninja-build patchelf file \
+            libgl1-mesa-dev libopengl-dev libegl1-mesa-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
+            libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
+
+      - name: Build
+        run: cmake --build build -j$(nproc)
+
+      - name: Install to AppDir
+        run: DESTDIR=${{ github.workspace }}/AppDir cmake --install build
+
+      - name: Prepare AppDir
+        run: |
+          mkdir -p AppDir/usr/share/applications
+          cat > AppDir/usr/share/applications/totp-manager.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Name=TOTP Manager
+          Exec=totp-manager
+          Icon=totp-manager
+          Type=Application
+          Categories=Utility;
+          Terminal=false
+          DESKTOP
+          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+          cp resources/aspia-totp.png AppDir/usr/share/icons/hicolor/256x256/apps/totp-manager.png
+
+      - name: Download linuxdeploy
+        run: |
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
+
+      - name: Build AppImage
+        run: |
+          export LD_LIBRARY_PATH=${{ env.QT_ROOT_DIR }}/lib:${LD_LIBRARY_PATH:-}
+          export QMAKE=${{ env.QT_ROOT_DIR }}/bin/qmake
+          export PATH=${{ env.QT_ROOT_DIR }}/bin:$PATH
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir AppDir \
+            --plugin qt \
+            -d "$(pwd)/AppDir/usr/share/applications/totp-manager.desktop" \
+            --output appimage
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-AppImage
+          path: ./*.AppImage
+
   build-win32:
     runs-on: windows-latest
     steps:
@@ -24,7 +99,7 @@ jobs:
           path: totp-manager.exe
 
   release:
-    needs: [build-win32]
+    needs: [build-linux, build-win32]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -39,4 +114,5 @@ jobs:
         with:
           generate_release_notes: true
           files: |
+            artifacts/linux-AppImage/*.AppImage
             artifacts/windows-exe/totp-manager.exe
