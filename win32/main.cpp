@@ -150,9 +150,14 @@ static void saveAll(const std::vector<std::pair<std::string, std::string>> &entr
 
 // --- GUI ---
 static std::vector<std::pair<std::string, std::string>> g_entries;
-static HWND g_input, g_addBtn, g_scroll, g_cards, g_toast = nullptr;
+static HWND g_input, g_addBtn;
 static HFONT g_fontSmall, g_fontBig, g_fontName;
+static std::wstring g_inputText;
 static int g_scrollPos = 0;
+static bool g_toastVisible = false;
+static int g_toastTicks = 0;
+static RECT g_deleteRects[64];
+static RECT g_cardRects[64];
 
 static std::wstring toWide(const std::string &s) {
     if (s.empty()) return L"";
@@ -162,59 +167,116 @@ static std::wstring toWide(const std::string &s) {
     return w;
 }
 
-static void showToast(HWND hwnd) {
-    if (g_toast) DestroyWindow(g_toast);
-    g_toast = CreateWindowExW(0, L"STATIC", L"Скопировано",
-        WS_CHILD | WS_VISIBLE | SS_CENTER, 120, 6, 120, 24, hwnd, NULL, NULL, NULL);
-    SendMessageA(g_toast, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
-    SetTimer(hwnd, 2, 1200, NULL);
+static void addKey(HWND hwnd) {
+    wchar_t wbuf[256];
+    GetWindowTextW(g_input, wbuf, 256);
+    int len = WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, NULL, 0, NULL, NULL);
+    std::string buf(len > 0 ? len - 1 : 0, '\0');
+    if (len > 1) WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, &buf[0], len, NULL, NULL);
+    if (!isValidKey(buf)) {
+        MessageBoxW(hwnd, L"Неверный формат ключа Base32", L"Ошибка", MB_ICONWARNING);
+        return;
+    }
+    std::string secret = normalizeKey(buf);
+    std::string name = "Ключ " + std::to_string(g_entries.size() + 1);
+    g_entries.push_back({ name, secret });
+    saveAll(g_entries);
+    SetWindowTextW(g_input, L"");
+    InvalidateRect(hwnd, NULL, TRUE);
 }
 
-static void refreshCards(HWND hwnd) {
-    if (g_cards) DestroyWindow(g_cards);
-    g_cards = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE,
-        0, 0, 10, 10, g_scroll, NULL, NULL, NULL);
+static void copyOtp(HWND hwnd, int idx) {
+    if (idx < 0 || idx >= (int)g_entries.size()) return;
+    std::string otp = generateTOTP(g_entries[idx].second);
+    if (OpenClipboard(hwnd)) {
+        EmptyClipboard();
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, otp.size() + 1);
+        memcpy(GlobalLock(h), otp.c_str(), otp.size() + 1);
+        GlobalUnlock(h);
+        SetClipboardData(CF_TEXT, h);
+        CloseClipboard();
+    }
+    g_toastVisible = true;
+    g_toastTicks = 2;
+    InvalidateRect(hwnd, NULL, FALSE);
+}
 
-    int y = 0;
+static void paintAll(HWND hwnd) {
+    PAINTSTRUCT ps;
+    HDC hdc = BeginPaint(hwnd, &ps);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+
+    HBRUSH bg = CreateSolidBrush(RGB(30, 30, 30));
+    FillRect(hdc, &rc, bg);
+    DeleteObject(bg);
+
+    // карточки
+    int y = 48 - g_scrollPos;
     for (size_t i = 0; i < g_entries.size(); i++) {
-        const auto &e = g_entries[i];
-        std::string otp = generateTOTP(e.second);
+        RECT card = { 10, (int)y, rc.right - 10, (int)y + 90 };
+        HBRUSH cardBg = CreateSolidBrush(RGB(37, 37, 37));
+        HPEN cardPen = CreatePen(PS_SOLID, 1, RGB(58, 58, 58));
+        HGDIOBJ oldBrush = SelectObject(hdc, cardBg);
+        HGDIOBJ oldPen = SelectObject(hdc, cardPen);
+        RoundRect(hdc, card.left, card.top, card.right, card.bottom, 12, 12);
+        SelectObject(hdc, oldBrush);
+        SelectObject(hdc, oldPen);
+        DeleteObject(cardBg);
+        DeleteObject(cardPen);
+
+        // имя
+        SetBkMode(hdc, TRANSPARENT);
+        SetTextColor(hdc, RGB(158, 158, 158));
+        SelectObject(hdc, g_fontName);
+        std::wstring name = toWide(g_entries[i].first);
+        TextOutW(hdc, card.left + 12, card.top + 8, name.c_str(), (int)name.size());
+
+        // код
+        std::string otp = generateTOTP(g_entries[i].second);
         std::string pretty = otp.substr(0, 3) + " " + otp.substr(3);
+        std::wstring wcode = toWide(pretty);
+        SetTextColor(hdc, RGB(255, 255, 255));
+        SelectObject(hdc, g_fontBig);
+        TextOutW(hdc, card.left + 12, card.top + 26, wcode.c_str(), (int)wcode.size());
 
-        // Карточка
-        HWND card = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_NOTIFY,
-            8, y, 320, 90, g_cards, (HMENU)(int)(1000 + i), NULL, NULL);
-        SendMessageA(card, WM_SETFONT, (WPARAM)g_fontBig, TRUE);
+        // кнопка удаления
+        RECT del = { card.right - 36, card.top + 6, card.right - 8, card.top + 30 };
+        HBRUSH delBg = CreateSolidBrush(RGB(50, 50, 50));
+        FillRect(hdc, &del, delBg);
+        DeleteObject(delBg);
+        SetTextColor(hdc, RGB(224, 224, 224));
+        SelectObject(hdc, g_fontSmall);
+        TextOutW(hdc, del.left + 6, del.top + 4, L"🗑", 1);
+        g_deleteRects[i] = del;
 
-        HWND name = CreateWindowExW(0, L"STATIC", toWide(e.first).c_str(),
-            WS_CHILD | WS_VISIBLE, 10, 6, 220, 18, card, NULL, NULL, NULL);
-        SendMessageA(name, WM_SETFONT, (WPARAM)g_fontName, TRUE);
+        // полоска времени
+        int rem = remainingSeconds();
+        RECT bar = { card.left + 12, card.top + 70, card.right - 12, card.top + 74 };
+        HBRUSH barBg = CreateSolidBrush(RGB(42, 42, 42));
+        FillRect(hdc, &bar, barBg);
+        DeleteObject(barBg);
+        RECT fill = { bar.left, bar.top, bar.left + (bar.right - bar.left) * rem / 30, bar.bottom };
+        HBRUSH barFill = CreateSolidBrush(RGB(224, 90, 90));
+        FillRect(hdc, &fill, barFill);
+        DeleteObject(barFill);
 
-        HWND code = CreateWindowExW(0, L"STATIC", toWide(pretty).c_str(),
-            WS_CHILD | WS_VISIBLE, 10, 26, 240, 40, card, NULL, NULL, NULL);
-        SendMessageA(code, WM_SETFONT, (WPARAM)g_fontBig, TRUE);
-
-        HWND del = CreateWindowExW(0, L"BUTTON", L"🗑",
-            WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 282, 6, 28, 24, card, (HMENU)(int)(2000 + i), NULL, NULL);
-        SendMessageA(del, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
-
-        // Полоска времени
-        HWND bar = CreateWindowExW(0, PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE,
-            10, 68, 300, 8, card, NULL, NULL, NULL);
-        SendMessageA(bar, PBM_SETRANGE, 0, MAKELPARAM(0, 30));
-        SendMessageA(bar, PBM_SETPOS, remainingSeconds(), 0);
-
+        g_cardRects[i] = card;
         y += 100;
     }
-    SetWindowPos(g_cards, NULL, 0, 0, 340, y + 10, SWP_NOZORDER);
-    SetWindowPos(g_scroll, NULL, 10, 48, 340, 250, SWP_NOZORDER);
-    ShowWindow(g_cards, SW_SHOW);
-}
 
-static void updateTimerValues(HWND hwnd) {
-    // перерисовываем карточки (упрощённо: просто обновляем текст кодов)
-    // Для простоты — пересоздаём карточки
-    refreshCards(hwnd);
+    // тост
+    if (g_toastVisible) {
+        RECT t = { rc.right / 2 - 60, 6, rc.right / 2 + 60, 30 };
+        HBRUSH tb = CreateSolidBrush(RGB(46, 125, 50));
+        FillRect(hdc, &t, tb);
+        DeleteObject(tb);
+        SetTextColor(hdc, RGB(255, 255, 255));
+        SelectObject(hdc, g_fontSmall);
+        TextOutW(hdc, t.left + 28, t.top + 4, L"Скопировано", 11);
+    }
+
+    EndPaint(hwnd, &ps);
 }
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -224,7 +286,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
         g_fontName = CreateFontA(13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
-        g_fontBig = CreateFontA(26, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        g_fontBig = CreateFontA(28, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
 
         g_input = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
@@ -236,58 +298,49 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             300, 10, 36, 28, hwnd, (HMENU)1002, NULL, NULL);
         SendMessageA(g_addBtn, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
 
-        g_scroll = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL,
-            10, 48, 340, 250, hwnd, NULL, NULL, NULL);
-
-        refreshCards(hwnd);
         SetTimer(hwnd, 1, 1000, NULL);
         return 0;
     }
     case WM_COMMAND: {
         int id = LOWORD(wp);
-        if (id == 1002) {
-            wchar_t wbuf[256];
-            GetWindowTextW(g_input, wbuf, 256);
-            int len = WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, NULL, 0, NULL, NULL);
-            std::string buf(len > 0 ? len - 1 : 0, '\0');
-            if (len > 1) WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, &buf[0], len, NULL, NULL);
-            if (!isValidKey(buf)) {
-                MessageBoxW(hwnd, L"Неверный формат ключа Base32", L"Ошибка", MB_ICONWARNING);
-                break;
+        if (id == 1002) addKey(hwnd);
+        return 0;
+    }
+    case WM_LBUTTONDOWN: {
+        POINT pt = { LOWORD(lp), HIWORD(lp) };
+        for (size_t i = 0; i < g_entries.size(); i++) {
+            if (PtInRect(&g_deleteRects[i], pt)) {
+                g_entries.erase(g_entries.begin() + i);
+                saveAll(g_entries);
+                InvalidateRect(hwnd, NULL, TRUE);
+                return 0;
             }
-            std::string secret = normalizeKey(buf);
-            std::string name = "Ключ " + std::to_string(g_entries.size() + 1);
-            g_entries.push_back({ name, secret });
-            saveAll(g_entries);
-            SetWindowTextW(g_input, L"");
-            refreshCards(hwnd);
-        } else if (id >= 1000 && id < 1000 + (int)g_entries.size()) {
-            int idx = id - 1000;
-            std::string otp = generateTOTP(g_entries[idx].second);
-            if (OpenClipboard(hwnd)) {
-                EmptyClipboard();
-                HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, otp.size() + 1);
-                memcpy(GlobalLock(h), otp.c_str(), otp.size() + 1);
-                GlobalUnlock(h);
-                SetClipboardData(CF_TEXT, h);
-                CloseClipboard();
+            if (PtInRect(&g_cardRects[i], pt)) {
+                copyOtp(hwnd, (int)i);
+                return 0;
             }
-            showToast(hwnd);
-        } else if (id >= 2000 && id < 2000 + (int)g_entries.size()) {
-            int idx = id - 2000;
-            g_entries.erase(g_entries.begin() + idx);
-            saveAll(g_entries);
-            refreshCards(hwnd);
         }
+        return 0;
+    }
+    case WM_MOUSEWHEEL: {
+        int delta = GET_WHEEL_DELTA_WPARAM(wp);
+        g_scrollPos -= delta / 120 * 30;
+        if (g_scrollPos < 0) g_scrollPos = 0;
+        InvalidateRect(hwnd, NULL, TRUE);
         return 0;
     }
     case WM_TIMER:
         if (wp == 1) {
-            refreshCards(hwnd);
-        } else if (wp == 2) {
-            KillTimer(hwnd, 2);
-            if (g_toast) { DestroyWindow(g_toast); g_toast = nullptr; }
+            if (g_toastVisible) {
+                if (--g_toastTicks <= 0) g_toastVisible = false;
+            }
+            InvalidateRect(hwnd, NULL, FALSE);
         }
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT:
+        paintAll(hwnd);
         return 0;
     case WM_DESTROY:
         KillTimer(hwnd, 1);
@@ -306,7 +359,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow) {
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInst;
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-    wc.hbrBackground = CreateSolidBrush(RGB(30, 30, 30));
+    wc.hbrBackground = NULL;
     wc.lpszClassName = L"TotpManagerWnd";
     RegisterClassExW(&wc);
 
