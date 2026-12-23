@@ -151,7 +151,7 @@ static void saveAll(const std::vector<std::pair<std::string, std::string>> &entr
 // --- GUI ---
 static std::vector<std::pair<std::string, std::string>> g_entries;
 static HWND g_input, g_addBtn;
-static HFONT g_fontSmall, g_fontBig, g_fontName;
+static HFONT g_fontSmall, g_fontBig, g_fontName, g_fontInput;
 static std::wstring g_inputText;
 static int g_scrollPos = 0;
 static bool g_toastVisible = false;
@@ -289,10 +289,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_fontBig = CreateFontA(28, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
 
-        g_input = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+        g_fontInput = CreateFontA(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
+        g_input = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_CENTER,
             10, 10, 280, 28, hwnd, (HMENU)1001, NULL, NULL);
-        SendMessageA(g_input, WM_SETFONT, (WPARAM)g_fontSmall, TRUE);
+        SendMessageA(g_input, WM_SETFONT, (WPARAM)g_fontInput, TRUE);
         SendMessageW(g_input, EM_SETCUEBANNER, 0, (LPARAM)L"Вставьте ключ настройки");
+        SendMessageW(g_input, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(8, 8));
 
         g_addBtn = CreateWindowExW(0, L"BUTTON", L"+", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
             300, 10, 36, 28, hwnd, (HMENU)1002, NULL, NULL);
