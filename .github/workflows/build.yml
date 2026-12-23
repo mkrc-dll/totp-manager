@@ -82,40 +82,22 @@ jobs:
           name: linux-AppImage
           path: ./*.AppImage
 
-  build-windows:
+
+  build-win32:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install Qt (MinGW) via Aliyun mirror
+      - name: Build WinAPI exe
+        shell: cmd
         run: |
-          pip install "aqtinstall==3.3.0"
-          aqt install-qt windows desktop 6.8.3 win64_mingw -O ${{ github.workspace }}\Qt -b https://mirrors.aliyun.com/qt/
-          echo "QT_ROOT_DIR=${{ github.workspace }}\Qt\6.8.3\mingw_64" >> $env:GITHUB_ENV
-          echo "${{ github.workspace }}\Qt\6.8.3\mingw_64\bin" >> $env:GITHUB_PATH
+          g++ -O2 -o totp-manager.exe win32\main.cpp -lcomctl32 -lbcrypt -mwindows -static
 
-      - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
-
-      - name: Build
-        run: cmake --build build --config Release
-
-      - name: Deploy Qt
-        run: windeployqt build\totp-manager.exe --release
-
-      - name: Zip Windows build
-        run: Compress-Archive -Path build\* -DestinationPath totp-manager-windows.zip
-
-      - name: Upload Windows artifact
+      - name: Upload Win32 artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: totp-manager-windows.zip
+          path: totp-manager.exe
 
   build-macos:
     runs-on: macos-latest
@@ -127,12 +109,13 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Qt via Aliyun mirror
-        run: |
-          pip install "aqtinstall==3.3.0"
-          aqt install-qt mac desktop 6.8.4 clang_64 -O ${{ github.workspace }}/Qt -b https://mirrors.aliyun.com/qt/
-          echo "QT_ROOT_DIR=${{ github.workspace }}/Qt/6.8.4/macos" >> $GITHUB_ENV
-          echo "${{ github.workspace }}/Qt/6.8.4/macos/bin" >> $GITHUB_PATH
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.4'
+          host: 'mac'
+          arch: 'clang_64'
+          cache: true
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
@@ -153,7 +136,7 @@ jobs:
           path: totp-manager-macos.dmg
 
   release:
-    needs: [build-linux, build-windows, build-macos]
+    needs: [build-linux, build-win32]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -169,5 +152,5 @@ jobs:
           generate_release_notes: true
           files: |
             artifacts/linux-AppImage/*.AppImage
-            artifacts/windows-exe/totp-manager-windows.zip
+            artifacts/windows-exe/totp-manager.exe
             artifacts/macos-dmg/*.dmg
