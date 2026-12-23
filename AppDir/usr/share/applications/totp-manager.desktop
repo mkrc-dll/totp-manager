@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=TOTP Manager
-Exec=totp-manager
-Icon=totp-manager
-Type=Application
-Categories=Utility;
-Terminal=false

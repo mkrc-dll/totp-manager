@@ -1,0 +1,7 @@
+build/
+AppDir/
+*.AppImage
+*.exe
+*.dll
+*.dmg
+linuxdeploy*

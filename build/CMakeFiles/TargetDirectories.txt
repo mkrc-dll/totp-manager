@@ -1,9 +1,0 @@
-/home/mss/totp-manager/build/CMakeFiles/totp-manager.dir
-/home/mss/totp-manager/build/CMakeFiles/edit_cache.dir
-/home/mss/totp-manager/build/CMakeFiles/rebuild_cache.dir
-/home/mss/totp-manager/build/CMakeFiles/list_install_components.dir
-/home/mss/totp-manager/build/CMakeFiles/install.dir
-/home/mss/totp-manager/build/CMakeFiles/install/local.dir
-/home/mss/totp-manager/build/CMakeFiles/install/strip.dir
-/home/mss/totp-manager/build/CMakeFiles/totp-manager_autogen_timestamp_deps.dir
-/home/mss/totp-manager/build/CMakeFiles/totp-manager_autogen.dir
