@@ -12,20 +12,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+      - name: Install Python
+        uses: actions/setup-python@v5
         with:
-          version: '6.7.3'
-          host: 'linux'
-          arch: 'gcc_64'
-          cache: true
-          aqtversion: '==3.3.0'
+          python-version: '3.11'
+
+      - name: Install aqtinstall and Qt
+        run: |
+          pip install aqtinstall
+          aqt install-qt linux desktop 6.7.3 linux_gcc_64 \
+            --outputdir ${{ github.workspace }}/Qt \
+            --archives qtbase
+          echo "QT_ROOT_DIR=${{ github.workspace }}/Qt/6.7.3/gcc_64" >> $GITHUB_ENV
+          echo "${{ github.workspace }}/Qt/6.7.3/gcc_64/bin" >> $GITHUB_PATH
 
       - name: Install build deps
         run: sudo apt-get update && sudo apt-get install -y ninja-build patchelf file
 
       - name: Configure
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
 
       - name: Build
         run: cmake --build build -j$(nproc)
@@ -56,7 +61,7 @@ jobs:
 
       - name: Build AppImage
         run: |
-          export QMAKE=$(which qmake6)
+          export QMAKE=$(which qmake6 || which qmake)
           ./linuxdeploy-x86_64.AppImage \
             --appdir AppDir \
             --plugin qt \
@@ -81,7 +86,6 @@ jobs:
           host: 'windows'
           arch: 'win64_msvc2022_64'
           cache: true
-          aqtversion: '==3.3.0'
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -110,7 +114,6 @@ jobs:
           host: 'mac'
           arch: 'clang_64'
           cache: true
-          aqtversion: '==3.3.0'
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
