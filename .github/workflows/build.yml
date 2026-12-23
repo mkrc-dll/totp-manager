@@ -64,7 +64,9 @@ jobs:
 
       - name: Build AppImage
         run: |
-          export QMAKE=$(which qmake6 || which qmake)
+          export LD_LIBRARY_PATH=${{ env.QT_ROOT_DIR }}/lib:${LD_LIBRARY_PATH:-}
+          export QMAKE=${{ env.QT_ROOT_DIR }}/bin/qmake
+          export PATH=${{ env.QT_ROOT_DIR }}/bin:$PATH
           ./linuxdeploy-x86_64.AppImage \
             --appdir AppDir \
             --plugin qt \
@@ -87,12 +89,12 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Qt via Aliyun mirror
+      - name: Install Qt (MinGW) via Aliyun mirror
         run: |
           pip install "aqtinstall==3.3.0"
-          aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O ${{ github.workspace }}\Qt -b https://mirrors.aliyun.com/qt/
-          echo "QT_ROOT_DIR=${{ github.workspace }}\Qt\6.8.3\msvc2022_64" >> $env:GITHUB_ENV
-          echo "${{ github.workspace }}\Qt\6.8.3\msvc2022_64\bin" >> $env:GITHUB_PATH
+          aqt install-qt windows desktop 6.8.3 win64_mingw -O ${{ github.workspace }}\Qt -b https://mirrors.aliyun.com/qt/
+          echo "QT_ROOT_DIR=${{ github.workspace }}\Qt\6.8.3\mingw_64" >> $env:GITHUB_ENV
+          echo "${{ github.workspace }}\Qt\6.8.3\mingw_64\bin" >> $env:GITHUB_PATH
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
@@ -101,7 +103,7 @@ jobs:
         run: cmake --build build --config Release
 
       - name: Deploy Qt
-        run: windeployqt build\totp-manager.exe --release --x64
+        run: windeployqt build\totp-manager.exe --release
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
@@ -122,9 +124,9 @@ jobs:
       - name: Install Qt via Aliyun mirror
         run: |
           pip install "aqtinstall==3.3.0"
-          aqt install-qt mac desktop 6.8.3 clang_64 -O ${{ github.workspace }}/Qt -b https://mirrors.aliyun.com/qt/
-          echo "QT_ROOT_DIR=${{ github.workspace }}/Qt/6.8.3/macos" >> $GITHUB_ENV
-          echo "${{ github.workspace }}/Qt/6.8.3/macos/bin" >> $GITHUB_PATH
+          aqt install-qt mac desktop 6.8.4 clang_64 -O ${{ github.workspace }}/Qt -b https://mirrors.aliyun.com/qt/
+          echo "QT_ROOT_DIR=${{ github.workspace }}/Qt/6.8.4/macos" >> $GITHUB_ENV
+          echo "${{ github.workspace }}/Qt/6.8.4/macos/bin" >> $GITHUB_PATH
 
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=${{ env.QT_ROOT_DIR }}
