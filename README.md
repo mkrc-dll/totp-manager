@@ -10,8 +10,8 @@
 
 ## Платформы
 
-- **Linux** — `TOTP_Manager-x86_64.AppImage` (Qt 6)
-- **Windows** — `totp-manager.exe` (один файл, WinAPI, без DLL)
+- **Linux** — `TOTP_Manager-linux-x86_64.AppImage` (Qt 6)
+- **Windows** — `TOTP_Manager-windows-x86_64.exe` (один файл, WinAPI, без DLL)
 
 ## Хранение ключей
 
