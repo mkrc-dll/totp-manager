@@ -110,10 +110,10 @@ static void saveEntry(const std::string &secret) {
     f << "1|" << secret << "\n";
 }
 
-static HWND g_input, g_genBtn;
+static HWND g_input;
 static HFONT g_fontBig, g_fontName, g_fontInput, g_fontBtn;
 static std::string g_secret;
-static RECT g_copyRect, g_delRect, g_cardRect;
+static RECT g_genRect, g_copyRect, g_delRect, g_cardRect;
 static bool g_hasEntry = false;
 static bool g_toastVisible = false;
 static int g_toastTicks = 0;
@@ -124,17 +124,6 @@ static std::wstring toWide(const std::string &s) {
     std::wstring w(len, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), &w[0], len);
     return w;
-}
-
-static void darkTheme(HWND hEdit, HWND hBtn) {
-    HBRUSH dark = CreateSolidBrush(RGB(42, 42, 42));
-    SendMessageW(hEdit, WM_ERASEBKGND, (WPARAM)dark, 0);
-    DeleteObject(dark);
-
-    // Оформление кнопки и поля через SetWindowLongPtr + WM_CTLCOLOR
-    SetWindowLongPtrW(hEdit, GWL_STYLE, GetWindowLongPtrW(hEdit, GWL_STYLE) | ES_CENTER);
-
-    // Для тёмной темы кнопок/полей используем отрисовку через WM_CTLCOLOR
 }
 
 static void addKey(HWND hwnd) {
@@ -187,6 +176,25 @@ static void paintAll(HWND hwnd) {
     RECT rc; GetClientRect(hwnd, &rc);
     HBRUSH bg = CreateSolidBrush(RGB(30, 30, 30)); FillRect(hdc, &rc, bg); DeleteObject(bg);
 
+    // Кнопка «Сгенерировать код ответа»
+    RECT btn = { 10, 48, rc.right - 10, 80 };
+    HBRUSH btnBg = CreateSolidBrush(RGB(42, 42, 42));
+    FillRect(hdc, &btn, btnBg); DeleteObject(btnBg);
+    HPEN btnPen = CreatePen(PS_SOLID, 1, RGB(68, 68, 68));
+    HGDIOBJ oldPen = SelectObject(hdc, btnPen);
+    MoveToEx(hdc, btn.left, btn.top, NULL);
+    LineTo(hdc, btn.right, btn.top);
+    LineTo(hdc, btn.right, btn.bottom);
+    LineTo(hdc, btn.left, btn.bottom);
+    LineTo(hdc, btn.left, btn.top);
+    SelectObject(hdc, oldPen);
+    DeleteObject(btnPen);
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, RGB(224, 224, 224));
+    SelectObject(hdc, g_fontBtn);
+    TextOutW(hdc, btn.left + 60, btn.top + 8, L"Сгенерировать код ответа", 24);
+    g_genRect = btn;
+
     if (g_hasEntry) {
         RECT card = { 10, 88, rc.right - 10, rc.bottom - 10 };
         HBRUSH cardBg = CreateSolidBrush(RGB(37, 37, 37));
@@ -195,8 +203,6 @@ static void paintAll(HWND hwnd) {
         RoundRect(hdc, card.left, card.top, card.right, card.bottom, 12, 12);
         SelectObject(hdc, ob); SelectObject(hdc, op);
         DeleteObject(cardBg); DeleteObject(cardPen);
-
-        SetBkMode(hdc, TRANSPARENT);
 
         std::string otp = generateTOTP(g_secret);
         std::string pretty = otp.substr(0, 3) + " " + otp.substr(3);
@@ -209,8 +215,11 @@ static void paintAll(HWND hwnd) {
         HBRUSH copyBg = CreateSolidBrush(RGB(42, 42, 42)); FillRect(hdc, &copyR, copyBg); DeleteObject(copyBg);
         HPEN copyPen = CreatePen(PS_SOLID, 1, RGB(68, 68, 68));
         SelectObject(hdc, copyPen);
-        MoveToEx(hdc, copyR.left, copyR.top, NULL); LineTo(hdc, copyR.right, copyR.top);
-        LineTo(hdc, copyR.right, copyR.bottom); LineTo(hdc, copyR.left, copyR.bottom); LineTo(hdc, copyR.left, copyR.top);
+        MoveToEx(hdc, copyR.left, copyR.top, NULL);
+        LineTo(hdc, copyR.right, copyR.top);
+        LineTo(hdc, copyR.right, copyR.bottom);
+        LineTo(hdc, copyR.left, copyR.bottom);
+        LineTo(hdc, copyR.left, copyR.top);
         DeleteObject(copyPen);
         SetTextColor(hdc, RGB(224, 224, 224));
         SelectObject(hdc, g_fontBtn);
@@ -247,13 +256,13 @@ static void paintAll(HWND hwnd) {
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE: {
-        g_fontName = CreateFontA(13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        g_fontName = CreateFontA(14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
-        g_fontBig = CreateFontA(28, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        g_fontBig = CreateFontA(30, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
-        g_fontInput = CreateFontA(16, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        g_fontInput = CreateFontA(17, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
-        g_fontBtn = CreateFontA(14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        g_fontBtn = CreateFontA(15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
 
         g_input = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_CENTER,
@@ -261,10 +270,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessageA(g_input, WM_SETFONT, (WPARAM)g_fontInput, TRUE);
         SendMessageW(g_input, EM_SETCUEBANNER, 0, (LPARAM)L"Вставьте ключ настройки Aspia");
         SendMessageW(g_input, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(8, 8));
-
-        g_genBtn = CreateWindowExW(0, L"BUTTON", L"Сгенерировать код ответа",
-            WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 10, 48, 400, 32, hwnd, (HMENU)1002, NULL, NULL);
-        SendMessageA(g_genBtn, WM_SETFONT, (WPARAM)g_fontBtn, TRUE);
 
         HICON hIcon = (HICON)LoadImageW(GetModuleHandleW(NULL), L"IDI_ICON1", IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR);
         if (hIcon) {
@@ -278,13 +283,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         SetTimer(hwnd, 1, 1000, NULL);
         return 0;
     }
-    case WM_COMMAND: {
-        int id = LOWORD(wp);
-        if (id == 1002) addKey(hwnd);
-        return 0;
-    }
     case WM_LBUTTONDOWN: {
         POINT pt = { LOWORD(lp), HIWORD(lp) };
+        if (PtInRect(&g_genRect, pt)) {
+            addKey(hwnd);
+            return 0;
+        }
         if (g_hasEntry) {
             if (PtInRect(&g_delRect, pt)) {
                 g_secret.clear();
@@ -293,7 +297,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(hwnd, NULL, TRUE);
                 return 0;
             }
-            if (PtInRect(&g_copyRect, pt) || PtInRect(&g_cardRect, pt)) {
+            if (PtInRect(&g_copyRect, pt)) {
                 copyOtp(hwnd);
                 return 0;
             }
@@ -303,13 +307,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CTLCOLOREDIT: {
         HDC hdc = (HDC)wp;
         SetTextColor(hdc, RGB(255, 255, 255));
-        SetBkColor(hdc, RGB(42, 42, 42));
-        static HBRUSH brush = CreateSolidBrush(RGB(42, 42, 42));
-        return (LRESULT)brush;
-    }
-    case WM_CTLCOLORBTN: {
-        HDC hdc = (HDC)wp;
-        SetTextColor(hdc, RGB(224, 224, 224));
         SetBkColor(hdc, RGB(42, 42, 42));
         static HBRUSH brush = CreateSolidBrush(RGB(42, 42, 42));
         return (LRESULT)brush;
