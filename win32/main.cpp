@@ -192,7 +192,13 @@ static void paintAll(HWND hwnd) {
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, RGB(224, 224, 224));
     SelectObject(hdc, g_fontBtn);
-    TextOutW(hdc, btn.left + 60, btn.top + 8, L"Сгенерировать код ответа", 24);
+    {
+        SIZE sz;
+        GetTextExtentPoint32W(hdc, L"Сгенерировать код ответа", 24, &sz);
+        int tx = btn.left + (btn.right - btn.left - sz.cx) / 2;
+        int ty = btn.top + (btn.bottom - btn.top - sz.cy) / 2;
+        TextOutW(hdc, tx, ty, L"Сгенерировать код ответа", 24);
+    }
     g_genRect = btn;
 
     if (g_hasEntry) {
@@ -266,7 +272,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
 
         g_input = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_CENTER,
-            10, 10, 400, 30, hwnd, (HMENU)1001, NULL, NULL);
+            10, 10, 400, 24, hwnd, (HMENU)1001, NULL, NULL);
         SendMessageA(g_input, WM_SETFONT, (WPARAM)g_fontInput, TRUE);
         SendMessageW(g_input, EM_SETCUEBANNER, 0, (LPARAM)L"Вставьте ключ настройки Aspia");
         SendMessageW(g_input, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(8, 8));
@@ -345,7 +351,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow) {
 
     HWND hwnd = CreateWindowExW(0, L"TotpManagerWnd", L"TOTP Manager",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 440, 260, NULL, NULL, hInst, NULL);
+        CW_USEDEFAULT, CW_USEDEFAULT, 440, 230, NULL, NULL, hInst, NULL);
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
 
