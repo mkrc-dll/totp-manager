@@ -1,59 +1,41 @@
-#include <QPauseAnimation>
 #include "main_window.h"
 #include "otp_generator.h"
-#include <QPushButton>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QClipboard>
 #include <QApplication>
 #include <QMessageBox>
 #include <QFrame>
-#include <QEvent>
-#include <QGraphicsOpacityEffect>
-#include <QPropertyAnimation>
-#include <QSequentialAnimationGroup>
 #include <QIcon>
 #include <QPixmap>
 #include <QPainter>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
+#include <QSequentialAnimationGroup>
+#include <QPauseAnimation>
 
 MainWindow::MainWindow(QWidget *parent) : QWidget(parent) {
     setWindowTitle("TOTP Manager");
-    setMinimumWidth(380);
-    setMaximumWidth(520);
-    resize(400, 180);
+    setFixedWidth(420);
+    resize(420, 260);
     setStyleSheet(
         "QWidget { background: #1e1e1e; color: #e0e0e0; }"
-        "QLineEdit { background: #2a2a2a; border: 1px solid #444; border-radius: 8px; padding: 8px; color: #fff; }"
-        "QPushButton { background: #2a2a2a; border: 1px solid #444; border-radius: 8px; padding: 8px 14px; color: #fff; }"
+        "QLineEdit { background: #2a2a2a; border: 1px solid #444; border-radius: 8px; padding: 8px 12px; color: #fff; font-size: 14px; }"
+        "QPushButton { background: #2a2a2a; border: 1px solid #444; border-radius: 8px; padding: 8px 14px; color: #fff; font-size: 13px; }"
         "QPushButton:hover { background: #333; }"
     );
 
-    auto *top = new QHBoxLayout;
     m_input = new QLineEdit(this);
-    m_input->setPlaceholderText("Вставьте ключ настройки");
-    auto *addBtn = new QPushButton("+", this);
-    addBtn->setFixedWidth(40);
-    top->addWidget(m_input);
-    top->addWidget(addBtn);
-
-    m_listContainer = new QWidget(this);
-    m_listLayout = new QVBoxLayout(m_listContainer);
-    m_listLayout->setAlignment(Qt::AlignTop);
-    m_listLayout->setSpacing(10);
-    m_listLayout->setContentsMargins(0, 0, 0, 0);
-
-    auto *scroll = new QScrollArea(this);
-    scroll->setWidget(m_listContainer);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_input->setPlaceholderText("Вставьте ключ настройки Aspia");
+    m_generateBtn = new QPushButton("Сгенерировать код ответа", this);
 
     auto *mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(12, 12, 12, 12);
-    mainLayout->addLayout(top);
-    mainLayout->addWidget(scroll);
+    mainLayout->setContentsMargins(14, 14, 14, 14);
+    mainLayout->setSpacing(10);
+    mainLayout->addWidget(m_input);
+    mainLayout->addWidget(m_generateBtn);
 
-    connect(addBtn, &QPushButton::clicked, this, &MainWindow::addKey);
+    connect(m_generateBtn, &QPushButton::clicked, this, &MainWindow::addKey);
     connect(m_input, &QLineEdit::returnPressed, this, &MainWindow::addKey);
 
     m_timer = new QTimer(this);
@@ -64,8 +46,94 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent) {
 }
 
 void MainWindow::reload() {
-    m_entries = Storage::loadAll();
-    rebuildCards();
+    const auto entries = Storage::loadAll();
+    if (!entries.isEmpty()) {
+        m_entry = entries.first();
+        m_hasEntry = true;
+    } else {
+        m_hasEntry = false;
+    }
+    makeCard();
+    updateCard();
+}
+
+void MainWindow::makeCard() {
+    if (m_card) {
+        m_card->deleteLater();
+        m_card = nullptr;
+    }
+    if (!m_hasEntry) {
+        setFixedHeight(110);
+        return;
+    }
+
+    m_card = new QFrame(this);
+    m_card->setStyleSheet(
+        "QFrame { background: #252525; border: 1px solid #3a3a3a; border-radius: 12px; }"
+        "QLabel { border: none; background: transparent; }"
+    );
+
+    m_codeLbl = new QLabel(m_card);
+    m_codeLbl->setStyleSheet("color: #ffffff; font-size: 28px; font-weight: bold; letter-spacing: 2px;");
+
+    m_copyBtn = new QPushButton("Скопировать", m_card);
+    m_delBtn = new QPushButton(m_card);
+    m_delBtn->setIcon(QIcon(QPixmap::fromImage([]{
+        QImage img(16, 16, QImage::Format_ARGB32);
+        img.fill(Qt::transparent);
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor("#e0e0e0"), 1.5));
+        p.drawLine(3, 4, 13, 4);
+        p.drawLine(6, 2, 10, 2);
+        p.drawLine(4, 5, 5, 14);
+        p.drawLine(12, 5, 11, 14);
+        p.drawLine(5, 14, 11, 14);
+        p.drawLine(7, 7, 7, 12);
+        p.drawLine(9, 7, 9, 12);
+        p.end();
+        return img;
+    }())));
+    m_delBtn->setIconSize(QSize(16, 16));
+    m_delBtn->setFixedSize(32, 32);
+    m_delBtn->setStyleSheet("QPushButton { background: transparent; border: none; } QPushButton:hover { background: #3a3a3a; border-radius: 6px; }");
+
+    m_bar = new QProgressBar(m_card);
+    m_bar->setRange(0, 30);
+    m_bar->setTextVisible(false);
+    m_bar->setFixedHeight(6);
+    m_bar->setStyleSheet(
+        "QProgressBar { background: #2a2a2a; border-radius: 3px; }"
+        "QProgressBar::chunk { background: #e05a5a; border-radius: 3px; }"
+    );
+
+    m_remainingLbl = new QLabel(m_card);
+    m_remainingLbl->setStyleSheet("color: #9e9e9e; font-size: 12px;");
+
+    auto *topRow = new QHBoxLayout;
+    topRow->addWidget(m_codeLbl);
+    topRow->addStretch();
+    topRow->addWidget(m_copyBtn);
+    topRow->addWidget(m_delBtn);
+
+    auto *lay = new QVBoxLayout(m_card);
+    lay->setContentsMargins(16, 12, 12, 12);
+    lay->addLayout(topRow);
+    lay->addWidget(m_bar);
+    lay->addWidget(m_remainingLbl);
+
+    auto *mainLayout = qobject_cast<QVBoxLayout*>(layout());
+    mainLayout->addWidget(m_card);
+
+    connect(m_copyBtn, &QPushButton::clicked, this, &MainWindow::copyOtp);
+    connect(m_delBtn, &QPushButton::clicked, this, [this]() {
+        if (m_hasEntry) {
+            Storage::remove(m_entry.name);
+            reload();
+        }
+    });
+
+    setFixedHeight(260);
 }
 
 void MainWindow::addKey() {
@@ -75,7 +143,11 @@ void MainWindow::addKey() {
         return;
     }
     const QString secret = OtpGenerator::normalizeKey(raw);
-    const QString name = QString("Ключ %1").arg(m_entries.size() + 1);
+    const QString name = "Ключ 1";
+
+    // удалить старую запись, если есть
+    const auto old = Storage::loadAll();
+    for (const auto &e : old) Storage::remove(e.name);
 
     TotpEntry e{ name, secret };
     if (!Storage::save(e)) {
@@ -87,135 +159,24 @@ void MainWindow::addKey() {
 }
 
 void MainWindow::tick() {
-    updateCards();
+    updateCard();
 }
 
-void MainWindow::updateCards() {
-    for (int i = 0; i < m_cards.size() && i < m_entries.size(); i++) {
-        const TotpEntry &entry = m_entries[i];
-        CardWidgets &cw = m_cards[i];
-        const QString otp = OtpGenerator::generateTOTP(entry.secret);
-        const QString pretty = otp.left(3) + " " + otp.mid(3);
-        cw.codeLbl->setText(pretty);
-        cw.bar->setValue(OtpGenerator::remainingSeconds());
-        cw.card->setProperty("otp", otp);
-    }
+void MainWindow::updateCard() {
+    if (!m_hasEntry || !m_card) return;
+    const int rem = OtpGenerator::remainingSeconds();
+    const QString otp = OtpGenerator::generateTOTP(m_entry.secret);
+    m_codeLbl->setText(otp.left(3) + " " + otp.mid(3));
+    m_bar->setValue(rem);
+    m_remainingLbl->setText(QString("Код будет действителен еще: %1 сек.").arg(rem));
+    m_card->setProperty("otp", otp);
 }
 
-static QIcon trashIcon() {
-    // Рисуем простую иконку корзины 16x16 через QPainter, чтобы не зависеть от шрифтов
-    QPixmap pm(16, 16);
-    pm.fill(Qt::transparent);
-    QPainter p(&pm);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(QColor("#e0e0e0"), 1.5));
-    // крышка
-    p.drawLine(3, 4, 13, 4);
-    // ручка
-    p.drawLine(6, 2, 10, 2);
-    // корпус
-    p.drawLine(4, 5, 5, 14);
-    p.drawLine(12, 5, 11, 14);
-    p.drawLine(5, 14, 11, 14);
-    // полоски
-    p.drawLine(7, 7, 7, 12);
-    p.drawLine(9, 7, 9, 12);
-    p.end();
-    return QIcon(pm);
-}
-
-QWidget *MainWindow::makeCard(const TotpEntry &entry, CardWidgets &out) {
-    auto *card = new QFrame(this);
-    card->setStyleSheet(
-        "QFrame { background: #252525; border: 1px solid #3a3a3a; border-radius: 12px; }"
-        "QLabel { border: none; background: transparent; }"
-    );
-
-    auto *nameLbl = new QLabel(entry.name, card);
-    nameLbl->setStyleSheet("color: #9e9e9e; font-size: 12px;");
-
-    const QString otp = OtpGenerator::generateTOTP(entry.secret);
-    const QString pretty = otp.left(3) + " " + otp.mid(3);
-    auto *codeLbl = new QLabel(pretty, card);
-    codeLbl->setStyleSheet("color: #ffffff; font-size: 28px; font-weight: bold; letter-spacing: 2px;");
-
-    auto *delBtn = new QPushButton(card);
-    delBtn->setIcon(trashIcon());
-    delBtn->setIconSize(QSize(16, 16));
-    delBtn->setFixedSize(32, 32);
-    delBtn->setStyleSheet("QPushButton { background: transparent; border: none; } QPushButton:hover { background: #3a3a3a; border-radius: 6px; }");
-    delBtn->setCursor(Qt::PointingHandCursor);
-
-    auto *bar = new QProgressBar(card);
-    bar->setRange(0, 30);
-    bar->setValue(OtpGenerator::remainingSeconds());
-    bar->setTextVisible(false);
-    bar->setFixedHeight(4);
-    bar->setStyleSheet(
-        "QProgressBar { background: #2a2a2a; border-radius: 2px; }"
-        "QProgressBar::chunk { background: #e05a5a; border-radius: 2px; }"
-    );
-
-    auto *topRow = new QHBoxLayout;
-    topRow->addWidget(nameLbl);
-    topRow->addStretch();
-    topRow->addWidget(delBtn);
-
-    auto *lay = new QVBoxLayout(card);
-    lay->setContentsMargins(14, 10, 10, 10);
-    lay->addLayout(topRow);
-    lay->addWidget(codeLbl);
-    lay->addWidget(bar);
-
-    connect(delBtn, &QPushButton::clicked, this, [this, entry]() {
-        Storage::remove(entry.name);
-        reload();
-    });
-
-    card->setCursor(Qt::PointingHandCursor);
-    card->setProperty("otp", otp);
-    card->installEventFilter(this);
-
-    out.card = card;
-    out.codeLbl = codeLbl;
-    out.bar = bar;
-    return card;
-}
-
-void MainWindow::rebuildCards() {
-    while (QLayoutItem *item = m_listLayout->takeAt(0)) {
-        if (QWidget *w = item->widget()) w->deleteLater();
-        delete item;
-    }
-    m_cards.clear();
-    for (const TotpEntry &e : m_entries) {
-        CardWidgets cw{};
-        QWidget *card = makeCard(e, cw);
-        m_listLayout->addWidget(card);
-        m_cards.append(cw);
-    }
-    updateCards();
-
-    // Подгоняем высоту окна под содержимое
-    const int cardCount = m_entries.size();
-    const int contentHeight = 60 + cardCount * 110;
-    const int targetH = qBound(160, contentHeight, 500);
-    resize(width(), targetH);
-}
-
-void MainWindow::animateCard(QWidget *card) {
-    auto *effect = new QGraphicsOpacityEffect(card);
-    card->setGraphicsEffect(effect);
-
-    auto *anim = new QPropertyAnimation(effect, "opacity", card);
-    anim->setDuration(180);
-    anim->setKeyValueAt(0.0, 1.0);
-    anim->setKeyValueAt(0.3, 0.7);
-    anim->setKeyValueAt(1.0, 1.0);
-    connect(anim, &QPropertyAnimation::finished, card, [card]() {
-        card->setGraphicsEffect(nullptr);
-    });
-    anim->start(QAbstractAnimation::DeleteWhenStopped);
+void MainWindow::copyOtp() {
+    if (!m_hasEntry) return;
+    const QString otp = OtpGenerator::generateTOTP(m_entry.secret);
+    QApplication::clipboard()->setText(otp);
+    showToast("Скопировано");
 }
 
 void MainWindow::showToast(const QString &text) {
@@ -226,10 +187,7 @@ void MainWindow::showToast(const QString &text) {
     );
     toast->setAlignment(Qt::AlignCenter);
     toast->adjustSize();
-
-    const int x = (width() - toast->width()) / 2;
-    const int y = 8;
-    toast->move(x, y);
+    toast->move((width() - toast->width()) / 2, 6);
     toast->show();
     toast->raise();
 
@@ -254,17 +212,4 @@ void MainWindow::showToast(const QString &text) {
     group->addAnimation(fadeOut);
     connect(group, &QSequentialAnimationGroup::finished, toast, &QLabel::deleteLater);
     group->start(QAbstractAnimation::DeleteWhenStopped);
-}
-
-bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
-    if (event->type() == QEvent::MouseButtonRelease) {
-        QWidget *w = qobject_cast<QWidget*>(obj);
-        if (w && w->property("otp").isValid()) {
-            QApplication::clipboard()->setText(w->property("otp").toString());
-            animateCard(w);
-            showToast("Скопировано");
-            return true;
-        }
-    }
-    return QWidget::eventFilter(obj, event);
 }
