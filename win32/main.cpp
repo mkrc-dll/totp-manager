@@ -98,8 +98,7 @@ static std::string configPath() {
 }
 
 static void loadEntry(std::string &secret) {
-    std::ifstream f(configPath());
-    std::string line;
+    std::ifstream f(configPath()); std::string line;
     if (std::getline(f, line)) {
         auto pos = line.find('|');
         if (pos != std::string::npos) secret = line.substr(pos + 1);
@@ -108,11 +107,11 @@ static void loadEntry(std::string &secret) {
 
 static void saveEntry(const std::string &secret) {
     std::ofstream f(configPath(), std::ios::trunc);
-    f << "Ключ 1|" << secret << "\n";
+    f << "1|" << secret << "\n";
 }
 
 static HWND g_input, g_genBtn;
-static HFONT g_fontSmall, g_fontBig, g_fontName, g_fontInput, g_fontBtn;
+static HFONT g_fontBig, g_fontName, g_fontInput, g_fontBtn;
 static std::string g_secret;
 static RECT g_copyRect, g_delRect, g_cardRect;
 static bool g_hasEntry = false;
@@ -125,6 +124,17 @@ static std::wstring toWide(const std::string &s) {
     std::wstring w(len, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), &w[0], len);
     return w;
+}
+
+static void darkTheme(HWND hEdit, HWND hBtn) {
+    HBRUSH dark = CreateSolidBrush(RGB(42, 42, 42));
+    SendMessageW(hEdit, WM_ERASEBKGND, (WPARAM)dark, 0);
+    DeleteObject(dark);
+
+    // Оформление кнопки и поля через SetWindowLongPtr + WM_CTLCOLOR
+    SetWindowLongPtrW(hEdit, GWL_STYLE, GetWindowLongPtrW(hEdit, GWL_STYLE) | ES_CENTER);
+
+    // Для тёмной темы кнопок/полей используем отрисовку через WM_CTLCOLOR
 }
 
 static void addKey(HWND hwnd) {
@@ -158,13 +168,27 @@ static void copyOtp(HWND hwnd) {
     InvalidateRect(hwnd, NULL, FALSE);
 }
 
+static void drawTrash(HDC hdc, RECT r) {
+    int cx = (r.left + r.right) / 2;
+    int cy = (r.top + r.bottom) / 2;
+    HPEN pen = CreatePen(PS_SOLID, 1, RGB(224, 224, 224));
+    HGDIOBJ old = SelectObject(hdc, pen);
+    MoveToEx(hdc, cx - 5, cy - 5, NULL); LineTo(hdc, cx + 5, cy - 5);
+    MoveToEx(hdc, cx - 2, cy - 7, NULL); LineTo(hdc, cx + 2, cy - 7);
+    MoveToEx(hdc, cx - 4, cy - 4, NULL); LineTo(hdc, cx - 3, cy + 6);
+    MoveToEx(hdc, cx + 4, cy - 4, NULL); LineTo(hdc, cx + 3, cy + 6);
+    MoveToEx(hdc, cx - 3, cy + 6, NULL); LineTo(hdc, cx + 3, cy + 6);
+    SelectObject(hdc, old);
+    DeleteObject(pen);
+}
+
 static void paintAll(HWND hwnd) {
     PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
     RECT rc; GetClientRect(hwnd, &rc);
     HBRUSH bg = CreateSolidBrush(RGB(30, 30, 30)); FillRect(hdc, &rc, bg); DeleteObject(bg);
 
     if (g_hasEntry) {
-        RECT card = { 10, 92, rc.right - 10, 232 };
+        RECT card = { 10, 88, rc.right - 10, rc.bottom - 10 };
         HBRUSH cardBg = CreateSolidBrush(RGB(37, 37, 37));
         HPEN cardPen = CreatePen(PS_SOLID, 1, RGB(58, 58, 58));
         HGDIOBJ ob = SelectObject(hdc, cardBg), op = SelectObject(hdc, cardPen);
@@ -173,38 +197,39 @@ static void paintAll(HWND hwnd) {
         DeleteObject(cardBg); DeleteObject(cardPen);
 
         SetBkMode(hdc, TRANSPARENT);
-        SetTextColor(hdc, RGB(158, 158, 158));
-        SelectObject(hdc, g_fontName);
-        TextOutW(hdc, card.left + 14, card.top + 10, L"Ключ 1", 6);
 
         std::string otp = generateTOTP(g_secret);
         std::string pretty = otp.substr(0, 3) + " " + otp.substr(3);
         std::wstring wcode = toWide(pretty);
         SetTextColor(hdc, RGB(255, 255, 255));
         SelectObject(hdc, g_fontBig);
-        TextOutW(hdc, card.left + 14, card.top + 28, wcode.c_str(), (int)wcode.size());
+        TextOutW(hdc, card.left + 14, card.top + 10, wcode.c_str(), (int)wcode.size());
 
-        RECT copyR = { card.right - 150, card.top + 14, card.right - 44, card.top + 44 };
+        RECT copyR = { card.right - 136, card.top + 10, card.right - 40, card.top + 40 };
         HBRUSH copyBg = CreateSolidBrush(RGB(42, 42, 42)); FillRect(hdc, &copyR, copyBg); DeleteObject(copyBg);
-        SetTextColor(hdc, RGB(224, 224, 224)); SelectObject(hdc, g_fontSmall);
+        HPEN copyPen = CreatePen(PS_SOLID, 1, RGB(68, 68, 68));
+        SelectObject(hdc, copyPen);
+        MoveToEx(hdc, copyR.left, copyR.top, NULL); LineTo(hdc, copyR.right, copyR.top);
+        LineTo(hdc, copyR.right, copyR.bottom); LineTo(hdc, copyR.left, copyR.bottom); LineTo(hdc, copyR.left, copyR.top);
+        DeleteObject(copyPen);
+        SetTextColor(hdc, RGB(224, 224, 224));
+        SelectObject(hdc, g_fontBtn);
         TextOutW(hdc, copyR.left + 10, copyR.top + 8, L"Скопировать", 11);
         g_copyRect = copyR;
 
-        RECT delR = { card.right - 38, card.top + 14, card.right - 10, card.top + 42 };
-        HBRUSH delBg = CreateSolidBrush(RGB(50, 50, 50)); FillRect(hdc, &delR, delBg); DeleteObject(delBg);
-        SetTextColor(hdc, RGB(224, 224, 224)); SelectObject(hdc, g_fontSmall);
-        TextOutW(hdc, delR.left + 6, delR.top + 4, L"🗑", 1);
+        RECT delR = { card.right - 32, card.top + 10, card.right - 4, card.top + 38 };
+        drawTrash(hdc, delR);
         g_delRect = delR;
 
         int rem = remainingSeconds();
-        RECT bar = { card.left + 14, card.top + 70, card.right - 14, card.top + 76 };
+        RECT bar = { card.left + 14, card.top + 54, card.right - 14, card.top + 60 };
         HBRUSH barBg = CreateSolidBrush(RGB(42, 42, 42)); FillRect(hdc, &bar, barBg); DeleteObject(barBg);
         RECT fill = { bar.left, bar.top, bar.left + (bar.right - bar.left) * rem / 30, bar.bottom };
         HBRUSH barFill = CreateSolidBrush(RGB(224, 90, 90)); FillRect(hdc, &fill, barFill); DeleteObject(barFill);
 
         SetTextColor(hdc, RGB(158, 158, 158)); SelectObject(hdc, g_fontName);
         std::wstring wrem = toWide("Код будет действителен еще: " + std::to_string(rem) + " сек.");
-        TextOutW(hdc, card.left + 14, card.top + 84, wrem.c_str(), (int)wrem.size());
+        TextOutW(hdc, card.left + 14, card.top + 72, wrem.c_str(), (int)wrem.size());
 
         g_cardRect = card;
     }
@@ -212,7 +237,7 @@ static void paintAll(HWND hwnd) {
     if (g_toastVisible) {
         RECT t = { rc.right / 2 - 60, rc.bottom - 36, rc.right / 2 + 60, rc.bottom - 12 };
         HBRUSH tb = CreateSolidBrush(RGB(46, 125, 50)); FillRect(hdc, &t, tb); DeleteObject(tb);
-        SetTextColor(hdc, RGB(255, 255, 255)); SelectObject(hdc, g_fontSmall);
+        SetTextColor(hdc, RGB(255, 255, 255)); SelectObject(hdc, g_fontName);
         TextOutW(hdc, t.left + 28, t.top + 4, L"Скопировано", 11);
     }
 
@@ -222,8 +247,6 @@ static void paintAll(HWND hwnd) {
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CREATE: {
-        g_fontSmall = CreateFontA(14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
         g_fontName = CreateFontA(13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, "Segoe UI");
         g_fontBig = CreateFontA(28, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -277,6 +300,20 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    case WM_CTLCOLOREDIT: {
+        HDC hdc = (HDC)wp;
+        SetTextColor(hdc, RGB(255, 255, 255));
+        SetBkColor(hdc, RGB(42, 42, 42));
+        static HBRUSH brush = CreateSolidBrush(RGB(42, 42, 42));
+        return (LRESULT)brush;
+    }
+    case WM_CTLCOLORBTN: {
+        HDC hdc = (HDC)wp;
+        SetTextColor(hdc, RGB(224, 224, 224));
+        SetBkColor(hdc, RGB(42, 42, 42));
+        static HBRUSH brush = CreateSolidBrush(RGB(42, 42, 42));
+        return (LRESULT)brush;
+    }
     case WM_TIMER:
         if (wp == 1) {
             if (g_toastVisible) { if (--g_toastTicks <= 0) g_toastVisible = false; }
@@ -311,7 +348,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int nCmdShow) {
 
     HWND hwnd = CreateWindowExW(0, L"TotpManagerWnd", L"TOTP Manager",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 440, 320, NULL, NULL, hInst, NULL);
+        CW_USEDEFAULT, CW_USEDEFAULT, 440, 260, NULL, NULL, hInst, NULL);
     ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
 
